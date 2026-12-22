@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820">
+<title>GeoDrive — Tesla Georgia Navigation</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#1b252e;--muted:#aab8c2;--accent:#58d2ad;--line:#34424d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7f8;font:15px system-ui,-apple-system,sans-serif}
+header{height:58px;padding:9px 16px;background:#151e26;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0}header small{display:block;color:var(--muted);font-size:11px;font-weight:400}
+main{display:grid;grid-template-columns:360px 1fr;height:calc(100vh - 58px)}
+aside{padding:14px;overflow:auto;background:var(--panel);border-right:1px solid var(--line)}
+h2{font-size:14px;margin:18px 0 7px}label{display:block;color:var(--muted);font-size:12px;margin:9px 0 5px}
+input,select{width:100%;padding:11px;border-radius:9px;border:1px solid #465662;background:#111a21;color:white;font-size:15px}
+button{border:0;border-radius:9px;padding:11px 10px;font-size:13px;font-weight:650;cursor:pointer}
+.primary{background:var(--accent);color:#06251d;width:100%;margin-top:9px}
+.secondary{background:#34424d;color:white;width:100%;margin-top:7px}
+.row{display:flex;gap:7px}.row>*{flex:1;min-width:0}
+.status{font-size:12px;color:var(--muted);line-height:1.5;margin-top:9px}
+#map{height:100%;min-height:350px}
+#next{background:#203b37;border:1px solid #37685d;border-radius:11px;padding:12px;margin-top:10px;display:none}
+#next strong{display:block;font-size:17px;margin-bottom:4px}
+#junctionView{display:none;background:#17252e;border:1px solid #46616d;border-radius:12px;padding:10px;margin-top:9px}#junctionView h2{margin:0 0 5px}#junctionSvg{width:100%;height:150px;display:block;background:linear-gradient(180deg,#243d49,#15232b);border-radius:9px}#junctionCaption{font-size:12px;color:#d4e0e6;margin-top:6px;line-height:1.4}
+#steps{padding-left:20px;font-size:12px;line-height:1.5}#steps li{margin:6px 0}
+#speedLimit{background:#20313d;border:1px solid #526675;border-radius:12px;padding:12px;margin-top:10px;display:flex;align-items:center;gap:12px}#speedValue{width:58px;height:58px;border:5px solid #e8edf0;border-radius:50%;background:#fff;color:#17232c;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;flex:none}#speedInfo{font-size:12px;color:#d4e0e6;line-height:1.45}\n.panel{background:#27343e;border-radius:10px;padding:10px;margin:8px 0}.small{font-size:11px;color:var(--muted);line-height:1.45}.featureBtn{background:#34424d;color:white;width:100%;margin:5px 0}.featureResult{font-size:12px;color:#d4e0e6;line-height:1.5;padding:8px;background:#27343e;border-radius:8px;margin:6px 0}\n.panel{background:#27343e;border-radius:10px;padding:10px;margin:8px 0}.small{font-size:11px;color:var(--muted);line-height:1.45}.routeOption{background:#27343e;border:1px solid #526675;border-radius:9px;padding:9px;margin:6px 0;color:white;text-align:left;width:100%}.routeOption.active{border-color:var(--accent);background:#203b37}.warn{color:#ffcc80;font-weight:700}
+.station{background:#27343e;border-radius:8px;padding:9px;margin:7px 0;font-size:12px}
+.note{font-size:10px;color:#91a0aa;line-height:1.45}
+.pill{display:inline-block;padding:3px 8px;border-radius:20px;background:#2d3a44;color:#c9d6dd;font-size:10px}
+#mapTools{position:absolute;z-index:500;right:12px;top:70px;display:flex;flex-direction:column;gap:6px}
+#mapTools button{background:#17232c;color:#fff;border:1px solid #60717d;box-shadow:0 1px 5px #0008}
+.speed-label{background:#fff!important;color:#17232c!important;border:2px solid #b3261e!important;border-radius:50%!important;font-weight:800!important;box-shadow:none!important}.speed-label:before{display:none!important}
+.result{padding:8px;background:#27343e;border-radius:8px;margin-top:6px;font-size:12px;cursor:pointer}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:auto;min-height:calc(100vh - 58px)}aside{border-right:0;border-bottom:1px solid var(--line);max-height:57vh}#map{height:55vh;min-height:320px}#mapTools{top:auto;bottom:14px}}
+</style>
+</head>
+<body>
+<header><h1>GeoDrive <small>Tesla Georgia Navigation · Model 3</small></h1><span class="pill">BETA 6.1</span></header>
+<main>
+<aside>
+ <label for="destination">სად მივდივართ?</label>
+ <input id="destination" placeholder="ქალაქი, ქუჩა ან მისამართი" autocomplete="off">
+ <div id="suggestions"></div>
+ <div class="row">
+  <button class="secondary" id="locate">ჩემი მდებარეობა</button>
+  <button class="secondary" id="voice">ხმა: ჩართული</button>
+ </div>
+ <div class="row"><button class="primary" id="routeBtn">მარშრუტის დაგეგმვა</button><button class="secondary" id="clearBtn">გასუფთავება</button></div>
+ <label for="routeChoice">მარშრუტის ვარიანტი</label>
+ <select id="routeChoice"><option value="fast">სწრაფი</option><option value="short">მოკლე</option><option value="eco">ეკონომიური (შეფასებითი)</option></select>
+ <div class="row">
+  <button class="secondary" id="homeSave">სახლის შენახვა</button>
+  <button class="secondary" id="homeGo">სახლში წასვლა</button>
+ </div>
+ <div class="row">
+  <button class="secondary" id="workSave">სამსახურის შენახვა</button>
+  <button class="secondary" id="workGo">სამსახურში</button>
+ </div>
+ <div id="status" class="status">ჩართეთ GPS, შეიყვანეთ დანიშნულება და დაგეგმეთ მარშრუტი.</div>
+ <div id="next"><strong id="nextText"></strong><span id="nextDistance"></span></div>
+ <div id="junctionView"><h2>გზაჯვარედინის 3D ხედვა</h2><svg id="junctionSvg" viewBox="0 0 320 150" role="img" aria-label="გზაჯვარედინის სქემატური 3D ხედვა"><path d="M0 58 L320 58 L320 105 L0 105 Z" fill="#56636a"/><path d="M118 150 L145 72 L175 72 L205 150 Z" fill="#68757b"/><path d="M0 81 H320" stroke="#e8e4ce" stroke-width="2" stroke-dasharray="12 10"/><path d="M160 150 L160 78" stroke="#e8e4ce" stroke-width="2" stroke-dasharray="10 8"/><path id="junctionRoute" d="M160 140 L160 82 L160 25" fill="none" stroke="#58d2ad" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path id="junctionArrow" d="M148 38 L160 20 L172 38" fill="none" stroke="#b9ffe9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M25 22 L90 22 L90 49 L25 49 Z M230 22 L295 22 L295 49 L230 49 Z" fill="#344d58" stroke="#78909c" stroke-width="1"/><text x="160" y="13" text-anchor="middle" fill="#dce8ed" font-size="9">მიმართულების სქემა</text></svg><div id="junctionCaption">მარშრუტის დაგეგმვის შემდეგ გამოჩნდება შემდეგი მანევრის სქემა.</div><div class="note">სქემატური 3D ილუსტრაციაა და არა კამერის რეალური ხედვა.</div></div>
+ <h2>გზის სიჩქარის შეზღუდვა</h2><div id="speedLimit"><div id="speedValue">—</div><div id="speedInfo">მარშრუტის დაგეგმვის შემდეგ მოვძებნი რუკაზე მითითებულ სიჩქარის ლიმიტებს.</div></div>
+ <div class="row"><div class="panel"><label><input id="speedAlert" type="checkbox" checked style="width:auto"> ხმოვანი გაფრთხილება</label><div class="small">ლიმიტზე 5 კმ/სთ-ით მეტისას</div></div><div class="panel"><b id="liveSpeed">— კმ/სთ</b><div class="small">GPS სიჩქარე</div></div></div>
+ <h2>მარშრუტის ვარიანტები</h2><div id="routeAlternatives" class="status">დაგეგმვის შემდეგ გამოჩნდება ალტერნატივები.</div>
+ <h2>ბატარეა და სვლის მარაგი</h2>
+ <div class="row">
+  <div><label for="battery">ბატარეა (%)</label><input id="battery" type="number" min="1" max="100" value="80"></div>
+  <div><label for="fullRange">100%-ზე კმ</label><input id="fullRange" type="number" min="50" max="800" value="409"></div>
+ </div>
+ <div class="row">
+  <div><label for="reserve">რეზერვი (%)</label><input id="reserve" type="number" min="5" max="50" value="15"></div>
+  <div><label for="consumption">ხარჯი (Wh/km)</label><input id="consumption" type="number" min="100" max="400" value="180"></div>
+ </div>
+ <div id="rangeResult" class="status">შეიყვანეთ ბატარეის მონაცემები.</div>
+ <label for="kwhPrice">ელექტროენერგიის ფასი (₾ / kWh)</label><input id="kwhPrice" type="number" min="0" step="0.01" value="0.80">
+ <div id="tripCost" class="status">მარშრუტის ღირებულება გამოჩნდება დაგეგმვის შემდეგ.</div>
+ <h2>გზის პროფილი და სიმაღლე</h2><button class="featureBtn" id="terrainBtn">აღმართებისა და დაღმართების ანალიზი</button><div id="terrainResult" class="featureResult">მარშრუტის დაგეგმვის შემდეგ გამოითვლება სიმაღლის ცვლილება, თუ მონაცემები ხელმისაწვდომია.</div>
+ <h2>გზის საფრთხეები</h2><button class="featureBtn" id="hazardsBtn">საფრთხეების მოძებნა მარშრუტზე</button><div id="hazardsResult" class="featureResult">მოძებნის OpenStreetMap-ში მონიშნულ სამუშაოებსა და საფრთხეებს.</div>
+ <h2>დამუხტვის გაჩერებების დაგეგმვა</h2><button class="featureBtn" id="chargePlanBtn">გზაზე დამტენების შემოწმება</button><div id="chargePlanResult" class="featureResult">მოძებნის მარშრუტთან ახლოს დამტენებს და შეადარებს შენს შეყვანილ სვლის მარაგს.</div>
+ <h2>მარშრუტის გაზიარება და შენახვა</h2><div class="row"><button class="featureBtn" id="shareRouteBtn">მარშრუტის გაზიარება</button><button class="featureBtn" id="saveOfflineBtn">მონაცემების შენახვა</button></div><div id="offlineResult" class="featureResult">ბოლო მარშრუტის ტექსტური მონაცემები შეიძლება შეინახოს ამ მოწყობილობაზე. რუკის ფილები ოფლაინ არ ჩამოიტვირთება.</div>
+ <h2>დამტენი სადგურები</h2>
+ <button class="secondary" id="chargersBtn">დამტენების ძებნა 15 კმ-ში</button>
+ <div id="chargersList" class="status">დამტენების მონაცემები OpenStreetMap-იდან.</div>
+ <h2>მგზავრობის ისტორია</h2><div id="tripHistory" class="status">ისტორია ჯერ ცარიელია.</div><button class="secondary" id="clearHistory">ისტორიის გასუფთავება</button>
+ <h2>მარშრუტის ნაბიჯები</h2><ol id="steps"></ol>
+ <h2>შენახული ადგილები</h2><div id="favorites" class="status">ჯერ ადგილი არ არის შენახული.</div>
+ <p class="note">რუკა © OpenStreetMap. მარშრუტი OSRM-ის საჯარო სერვისით, მისამართები Nominatim-ით, დამტენები Overpass-ით. მონაცემები შეიძლება არასრული ან მოძველებული იყოს. აპი არ არის Tesla-ს ოფიციალური ნავიგაცია და არ ცვლის საგზაო ნიშნებს.</p>
+ <p class="note">ახალი ფუნქცია: მარშრუტის შემდეგ ითვლება ჩასვლის სავარაუდო ბატარეის პროცენტი. ეს მხოლოდ შეფასებაა და ეფუძნება თქვენს მიერ შეყვანილ 100%-იან სავალ მარაგს და ხარჯს (Wh/km); ამინდი, სიჩქარე, აღმართი და გათბობა/კონდიციონერი შედეგს ცვლის.</p><p class="note">სიჩქარის ლიმიტები იკითხება OpenStreetMap-ის maxspeed მონაცემებიდან. ყველა გზა მონიშნული არ არის; მონაცემი შეიძლება არასრული ან მოძველებული იყოს. ყოველთვის იხელმძღვანელეთ ადგილზე არსებული საგზაო ნიშნებითა და კანონით. აპი სიჩქარის კამერებს არ აფიქსირებს.</p><p class="note">მგზავრობის ღირებულება გამოითვლება შეყვანილი კვტ⋅სთ ფასითა და სავარაუდო მოხმარებით. ალტერნატიული გზები OSRM-იდან მოდის და არ ნიშნავს ცოცხალი საცობების მონაცემს. სიჩქარის გაფრთხილება GPS-სა და OpenStreetMap-ის არასრულ maxspeed მონაცემებს ეყრდნობა — საგზაო ნიშნებს ყოველთვის უპირატესობა მიანიჭეთ.</p>
+ <p class="note">ცოცხალი საცობები, კამერების სანდო სრული ბაზა, დამტენის თავისუფალი პორტები/ფასი, Tesla-ს ბატარეასთან პირდაპირი კავშირი და სრულფასოვანი ოფლაინ რუკები ამ ვერსიაში არ არის.</p>
+</aside>
+<div style="position:relative"><div id="map"></div><div id="mapTools">
+ <button id="layers">სატელიტი / რუკა</button><button id="full">სრული ეკრანი</button><button id="chargerQuick">დამტენები</button>
+</div></div>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const map=L.map('map').setView([41.6168,41.6367],12);
+const street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
+let satelliteOn=false,current=null,currentMarker=null,destinationMarker=null,routeLayer=null,chargerMarkers=[],selectedDestination=null,speedMarkers=[],speedWays=[],hazardMarkers=[];
+let voice=true,watchId=null,routeSteps=[],stepIndex=0,announced={},lastRoute=null,routeOptions=[],selectedRouteIndex=0,lastSpeedWarning=0,lastDestinationCoords=null;
+const stored=JSON.parse(localStorage.getItem('geodrive_settings')||'{}');
+['battery','fullRange','reserve','consumption','kwhPrice'].forEach(id=>{if(stored[id]!=null)$(id).value=stored[id]});
+function setStatus(t){$('status').textContent=t}
+function say(t){if(!voice||!('speechSynthesis'in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ka-GE';u.rate=.9;speechSynthesis.speak(u)}
+function dist(m){return m>=1000?(m/1000).toFixed(1)+' კმ':Math.round(m)+' მ'}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function meters(a,b){const R=6371000,rad=x=>x*Math.PI/180,d1=rad(b[1]-a[1]),d2=rad(b[0]-a[0]);const v=Math.sin(d1/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(d2/2)**2;return 2*R*Math.asin(Math.sqrt(v))}
+async function locate(){
+ return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(Error('ამ ბრაუზერს GPS არ აქვს.'));
+ navigator.geolocation.getCurrentPosition(p=>{current=[p.coords.longitude,p.coords.latitude];if(currentMarker)currentMarker.setLatLng([current[1],current[0]]);else currentMarker=L.marker([current[1],current[0]]).addTo(map).bindPopup('თქვენი მდებარეობა');map.setView([current[1],current[0]],15);setStatus('მდებარეობა განისაზღვრა.');resolve(current)},e=>reject(Error('GPS ვერ ჩაირთო: '+e.message+'. დაუშვით Location და გახსენით HTTPS მისამართით.')),{enableHighAccuracy:true,timeout:20000,maximumAge:4000})});
+}
+$('locate').onclick=async()=>{try{await locate()}catch(e){setStatus(e.message)}};
+$('voice').onclick=()=>{voice=!voice;$('voice').textContent='ხმა: '+(voice?'ჩართული':'გამორთული');if(!voice&&speechSynthesis)speechSynthesis.cancel()};
+async function geocode(q){
+ const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=ge&q='+encodeURIComponent(q);
+ const r=await fetch(u);if(!r.ok)throw Error('მისამართის ძებნა დროებით მიუწვდომელია.');const a=await r.json();if(!a.length)throw Error('მისამართი ვერ მოიძებნა. სცადეთ უფრო ზუსტი დასახელება.');return a;
+}
+let searchTimer;
+$('destination').addEventListener('input',()=>{selectedDestination=null;clearTimeout(searchTimer);const q=$('destination').value.trim();$('suggestions').innerHTML='';if(q.length<4)return;searchTimer=setTimeout(async()=>{try{const a=await geocode(q);$('suggestions').innerHTML='';a.forEach(x=>{const d=document.createElement('div');d.className='result';d.textContent=x.display_name;d.onclick=()=>{$('destination').value=x.display_name;selectedDestination=[+x.lon,+x.lat];$('suggestions').innerHTML=''};$('suggestions').appendChild(d)})}catch(e){}},700)});
+function instruction(s){const m=s.maneuver||{},type=m.type||'continue',mod=m.modifier||'';const names={depart:'მოძრაობა დაიწყეთ',arrive:'დანიშნულების ადგილს მიაღწიეთ',turn:'მოუხვიეთ',merge:'შეუერთდით გზას',roundabout:'შედით წრიულ მოძრაობაში','exit roundabout':'გამოდით წრიული მოძრაობიდან',fork:'აირჩიეთ განშტოება','end of road':'გზის ბოლოს მოუხვიეთ',continue:'გააგრძელეთ მოძრაობა'};let t=names[type]||'გააგრძელეთ მოძრაობა';if(['turn','fork','end of road'].includes(type))t+=' '+({left:'მარცხნივ',right:'მარჯვნივ',slight_left:'ოდნავ მარცხნივ',slight_right:'ოდნავ მარჯვნივ',sharp_left:'მკვეთრად მარცხნივ',sharp_right:'მკვეთრად მარჯვნივ',straight:'პირდაპირ'}[mod]||'');if(type.includes('roundabout'))t+=' და აიღეთ შესაბამისი გასასვლელი';return t+(s.name?' — '+s.name:'')}
+function estimate(){const pct=Math.max(0,Math.min(100,+$('battery').value||0)),full=Math.max(0,+$('fullRange').value||0),reserve=Math.max(0,Math.min(90,+$('reserve').value||0)),wh=Math.max(100,+$('consumption').value||180);return{available:full*pct/100,usable:full*Math.max(0,pct-reserve)/100,wh}}
+function updateRange(km){const r=estimate(),pct=Math.max(0,Math.min(100,+$('battery').value||0)),full=Math.max(1,+$('fullRange').value||409),reserve=Math.max(0,Math.min(90,+$('reserve').value||0));let msg=`სავარაუდო დარჩენილი სვლა: ${Math.round(r.available)} კმ. რეზერვის დატოვების შემდეგ: ${Math.round(r.usable)} კმ.`;if(km!=null){const need=km*r.wh/1000,arrival=Math.max(0,pct-(km/full*100));msg+=` მარშრუტის ენერგია: ${need.toFixed(1)} kWh. სავარაუდო ბატარეა ჩასვლისას: ${Math.round(arrival)}%. `+(km<=r.usable&&arrival>=reserve?'მარშრუტი ეტევა მითითებულ რეზერვში.':'ყურადღება: შესაძლოა დამუხტვა დაგჭირდეთ ან ხარჯი გაიზარდოს.')}else{msg+=' მარშრუტის დაგეგმვის შემდეგ გამოჩნდება ჩასვლის სავარაუდო პროცენტი.'}$('rangeResult').textContent=msg;const cost=km==null?null:(km*r.wh/1000)*(Math.max(0,+$('kwhPrice').value||0));$('tripCost').textContent=cost==null?'მარშრუტის ღირებულება გამოჩნდება დაგეგმვის შემდეგ.':`სავარაუდო ენერგიის ღირებულება: ${cost.toFixed(2)} ₾ (${(km*r.wh/1000).toFixed(1)} kWh).` ;localStorage.setItem('geodrive_settings',JSON.stringify(Object.fromEntries(['battery','fullRange','reserve','consumption','kwhPrice'].map(id=>[id,$(id).value]))))}
+['battery','fullRange','reserve','consumption'].forEach(id=>$(id).addEventListener('input',()=>updateRange(lastRoute?.distance)));
+
+function renderAlternatives(active){
+ const box=$('routeAlternatives');box.innerHTML='';
+ routeOptions.forEach((r,i)=>{
+  const b=document.createElement('button');b.className='routeOption'+(i===active?' active':'');
+  b.textContent=`${i===active?'✓ ':''}ვარიანტი ${i+1} · ${(r.distance/1000).toFixed(1)} კმ · ${Math.round(r.duration/60)} წთ`;
+  b.onclick=()=>drawRoute(i);box.appendChild(b);
+ });
+}
+function saveTrip(route,destination){
+ const history=JSON.parse(localStorage.getItem('geodrive_history')||'[]');
+ history.unshift({date:new Date().toLocaleString('ka-GE'),destination,distance:+(route.distance/1000).toFixed(1),minutes:Math.round(route.duration/60),arrival:Math.max(0,Math.round((+$('battery').value||0)-(route.distance/1000/(+$('fullRange').value||409))*100))});
+ localStorage.setItem('geodrive_history',JSON.stringify(history.slice(0,15)));renderHistory();
+}
+function renderHistory(){
+ const box=$('tripHistory'),h=JSON.parse(localStorage.getItem('geodrive_history')||'[]');box.innerHTML='';
+ if(!h.length){box.textContent='ისტორია ჯერ ცარიელია.';return}
+ h.forEach(x=>{const d=document.createElement('div');d.className='station';d.textContent=`${x.date} · ${x.destination} · ${x.distance} კმ · ${x.minutes} წთ · ჩასვლა ~${x.arrival}%`;box.appendChild(d)});
+}
+function drawJunction(step){
+ const box=$('junctionView');if(!step){box.style.display='none';return}box.style.display='block';
+ const mod=step.maneuver?.modifier||'straight',type=step.maneuver?.type||'continue';
+ let path='M160 140 L160 82 L160 22',arrow='M148 38 L160 20 L172 38',caption='გააგრძელეთ პირდაპირ';
+ if(['left','slight_left','sharp_left'].includes(mod)){path='M160 140 L160 82 Q160 55 132 55 L45 55';arrow='M63 43 L43 55 L63 67';caption='მარცხენა მიმართულება';}
+ if(['right','slight_right','sharp_right'].includes(mod)){path='M160 140 L160 82 Q160 55 188 55 L275 55';arrow='M257 43 L277 55 L257 67';caption='მარჯვენა მიმართულება';}
+ if(type==='roundabout'||type==='exit roundabout'){path='M160 140 L160 92 Q210 92 210 60 Q210 28 175 28 L150 28';arrow='M162 16 L147 28 L162 40';caption='წრიული მოძრაობა — მიჰყევით მითითებულ გასასვლელს';}
+ $('junctionRoute').setAttribute('d',path);$('junctionArrow').setAttribute('d',arrow);$('junctionCaption').textContent=caption+' · '+instruction(step);
+}
+function drawRoute(idx){
+ const rt=routeOptions[idx];if(!rt)return;selectedRouteIndex=idx;
+ if(routeLayer)map.removeLayer(routeLayer);lastRoute={distance:rt.distance/1000,coordinates:rt.geometry.coordinates};
+ routeLayer=L.geoJSON(rt.geometry,{style:{color:'#58d2ad',weight:6,opacity:.92}}).addTo(map);map.fitBounds(routeLayer.getBounds(),{padding:[30,30]});
+ routeSteps=rt.legs.flatMap(l=>l.steps).filter(x=>x.distance>1);stepIndex=0;announced={};$('steps').innerHTML='';
+ routeSteps.forEach(st=>{const li=document.createElement('li');li.textContent=instruction(st)+' ('+dist(st.distance)+')';$('steps').appendChild(li)});
+ $('next').style.display='block';$('nextText').textContent=routeSteps.length?instruction(routeSteps[0]):'მარშრუტი მზადაა';drawJunction(routeSteps[0]);
+ $('nextDistance').textContent=`მანძილი: ${dist(rt.distance)} · დრო: ${Math.round(rt.duration/60)} წთ`;
+ updateRange(lastRoute.distance);loadSpeedLimits(rt.geometry.coordinates);renderAlternatives(idx);
+ saveTrip(rt,$('destination').value.trim());
+}
+function metersToRoute(point,coords){let best=Infinity;for(let i=0;i<coords.length;i+=Math.max(1,Math.floor(coords.length/300))){best=Math.min(best,meters(point,coords[i]))}return best}
+
+function parseMaxspeed(raw){
+ if(!raw)return null;const v=String(raw).trim().toLowerCase();
+ if(['signals','variable','national','none','walk','urban'].includes(v))return null;
+ const mph=v.match(/(\d+(?:\.\d+)?)\s*mph/);if(mph)return Math.round(+mph[1]*1.60934);
+ const n=v.match(/\d+(?:\.\d+)?/);return n?Math.round(+n[0]):null;
+}
+function nearestSpeedLimit(point){
+ let best=null,bestD=Infinity;
+ for(const way of speedWays){for(let i=0;i<way.points.length;i+=Math.max(1,Math.floor(way.points.length/80))){
+  const p=way.points[i],d=meters(point,[p[1],p[0]]);
+  if(d<bestD){bestD=d;best=way}
+ }}
+ return bestD<180&&best?{limit:best.limit,distance:bestD,name:best.name}:null;
+}
+function updateSpeedDisplay(){
+ const found=current?nearestSpeedLimit(current):null;
+ $('speedValue').textContent=found?found.limit:'—';
+ $('speedInfo').textContent=found?`რუკაზე მითითებული ლიმიტი${found.name?' · '+found.name:''}. უახლოესი მონაკვეთი დაახლოებით ${Math.round(found.distance)} მ-ში.`:'ახლომახლო მონაკვეთზე სიჩქარის ლიმიტი რუკაში ვერ მოიძებნა. მიჰყევით საგზაო ნიშნებს.';
+}
+async function loadSpeedLimits(coords){
+ speedMarkers.forEach(m=>map.removeLayer(m));speedMarkers=[];speedWays=[];
+ $('speedValue').textContent='…';$('speedInfo').textContent='მარშრუტის გზებზე სიჩქარის ლიმიტებს ვამოწმებ OpenStreetMap-ში…';
+ if(!coords?.length)return;
+ const lats=coords.map(p=>p[1]),lons=coords.map(p=>p[0]);
+ const south=Math.min(...lats)-0.008, north=Math.max(...lats)+0.008, west=Math.min(...lons)-0.008, east=Math.max(...lons)+0.008;
+ const q=`[out:json][timeout:25];way["highway"]["maxspeed"](${south},${west},${north},${east});out geom tags;`;
+ try{
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+  if(!r.ok)throw Error('Overpass unavailable');const data=await r.json();
+  data.elements.forEach(w=>{
+   const limit=parseMaxspeed(w.tags?.maxspeed);if(!limit||!w.geometry?.length)return;
+   const points=w.geometry.map(p=>[p.lon,p.lat]),name=w.tags?.name||'';
+   speedWays.push({limit,points,name});
+   const mid=points[Math.floor(points.length/2)];
+   const marker=L.circleMarker([mid[1],mid[0]],{radius:13,color:'#b3261e',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(map);
+   marker.bindTooltip(String(limit),{permanent:true,direction:'center',className:'speed-label'});
+   marker.bindPopup(`<b>${limit} კმ/სთ</b>${name?' · '+esc(name):''}<br>OpenStreetMap მონაცემი`);
+   speedMarkers.push(marker);
+  });
+  updateSpeedDisplay();
+  $('speedInfo').textContent+=` მარშრუტის სიახლოვეს ნაპოვნია ${speedWays.length} მონაკვეთი.`;
+ }catch(e){
+  $('speedValue').textContent='—';$('speedInfo').textContent='სიჩქარის ლიმიტების მონაცემების ჩამოტვირთვა ვერ მოხერხდა. ინტერნეტი ან OpenStreetMap სერვისი მიუწვდომელია.';
+ }
+}
+function trackPosition(pos){current=[pos.coords.longitude,pos.coords.latitude];if(currentMarker)currentMarker.setLatLng([current[1],current[0]]);updateSpeedDisplay();
+ const gpsSpeed=pos.coords.speed==null?null:pos.coords.speed*3.6;$('liveSpeed').textContent=gpsSpeed==null?'— კმ/სთ':Math.round(gpsSpeed)+' კმ/სთ';
+ const known=nearestSpeedLimit(current);if(gpsSpeed!=null&&known&&$('speedAlert').checked&&gpsSpeed>known.limit+5&&Date.now()-lastSpeedWarning>12000){lastSpeedWarning=Date.now();say(`ყურადღება. რუკის მონაცემით ლიმიტია ${known.limit} კილომეტრი საათში.`)}
+ if(!routeSteps.length)return;while(stepIndex<routeSteps.length-1&&meters(current,routeSteps[stepIndex].maneuver.location)<35)stepIndex++;const s=routeSteps[stepIndex],d=meters(current,s.maneuver.location);$('nextText').textContent=instruction(s);drawJunction(s);$('nextDistance').textContent='მანევრამდე დაახლოებით '+dist(d);for(const th of [500,200,70]){const key=stepIndex+'-'+th;if(d<=th&&!announced[key]){say((th===70?'ახლა:':th+' მეტრში:')+' '+instruction(s));announced[key]=true;break}}if(lastRoute&&metersToRoute(current,lastRoute.coordinates)>120&&!announced.off){say('მარშრუტიდან გადახვედით. ხელახლა დაგეგმეთ.');announced.off=true}}
+async function buildRoute(){
+ try{const q=$('destination').value.trim();if(!q)throw Error('შეიყვანეთ დანიშნულების ადგილი.');if(!current)await locate();setStatus('მისამართს ვეძებ…');const places=selectedDestination?null:await geocode(q),dest=selectedDestination||[+places[0].lon,+places[0].lat];setStatus('მარშრუტის ვარიანტებს ვეძებ…');
+ const url=`https://router.project-osrm.org/route/v1/driving/${current[0]},${current[1]};${dest[0]},${dest[1]}?overview=full&geometries=geojson&steps=true&alternatives=true`;const res=await fetch(url);if(!res.ok)throw Error('მარშრუტის სერვისი მიუწვდომელია.');const data=await res.json();if(data.code!=='Ok'||!data.routes?.length)throw Error('მარშრუტი ვერ მოიძებნა.');
+ routeOptions=data.routes;let idx=0;const choice=$('routeChoice').value;if(choice==='short')idx=routeOptions.reduce((b,r,i)=>r.distance<routeOptions[b].distance?i:b,0);else if(choice==='eco')idx=routeOptions.reduce((b,r,i)=>r.distance*1.15+r.duration*.15<routeOptions[b].distance*1.15+routeOptions[b].duration*.15?i:b,0);else idx=routeOptions.reduce((b,r,i)=>r.duration<routeOptions[b].duration?i:b,0);
+ const rt=routeOptions[idx];lastDestinationCoords=dest;drawRoute(idx);
+ if(destinationMarker)map.removeLayer(destinationMarker);destinationMarker=L.marker([dest[1],dest[0]]).addTo(map).bindPopup('დანიშნულების ადგილი');
+ setStatus('მარშრუტი მზადაა. GPS-ის განახლება ჩართულია. ყურადღება მიაქციეთ საგზაო ნიშნებს.');if(routeSteps.length)say('მარშრუტი მზად არის. '+instruction(routeSteps[0]));
+ if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=navigator.geolocation.watchPosition(trackPosition,e=>setStatus('GPS განახლება შეფერხდა: '+e.message),{enableHighAccuracy:true,maximumAge:1500,timeout:15000});
+ }catch(e){setStatus(e.message)}
+}
+
+async function analyzeTerrain(){
+ if(!lastRoute?.coordinates?.length){$('terrainResult').textContent='ჯერ დაგეგმე მარშრუტი.';return}
+ $('terrainResult').textContent='სიმაღლის მონაცემებს ვიღებ…';
+ try{
+  const coords=lastRoute.coordinates,step=Math.max(1,Math.floor(coords.length/80)),sample=coords.filter((_,i)=>i%step===0).slice(0,80);
+  const lats=sample.map(p=>p[1]).join(','),lons=sample.map(p=>p[0]).join(',');
+  const url=`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`;
+  const r=await fetch(url);if(!r.ok)throw Error('სიმაღლის სერვისი მიუწვდომელია');const data=await r.json(),e=data.elevation||[];
+  if(!e.length)throw Error('სიმაღლის მონაცემები ვერ მოიძებნა');
+  let up=0,down=0;for(let i=1;i<e.length;i++){const d=e[i]-e[i-1];if(d>0)up+=d;else down-=d}
+  const min=Math.min(...e),max=Math.max(...e);
+  $('terrainResult').textContent=`მარშრუტის სიმაღლის დიაპაზონი: ${Math.round(min)}–${Math.round(max)} მ. ჯამური აღმართი დაახლოებით ${Math.round(up)} მ, დაღმართი ${Math.round(down)} მ. შეფასებითი მონაცემია და არ ითვალისწინებს გზის ზუსტ პროფილს ყველა წერტილში.`;
+ }catch(err){$('terrainResult').textContent='სიმაღლის ანალიზი ვერ შესრულდა: '+err.message}
+}
+async function findRouteHazards(){
+ if(!lastRoute?.coordinates?.length){$('hazardsResult').textContent='ჯერ დაგეგმე მარშრუტი.';return}
+ $('hazardsResult').textContent='გზის სამუშაოებისა და საფრთხეების მონაცემებს ვეძებ…';
+ hazardMarkers.forEach(m=>map.removeLayer(m));hazardMarkers=[];
+ try{
+  const c=lastRoute.coordinates,lats=c.map(p=>p[1]),lons=c.map(p=>p[0]),south=Math.min(...lats)-.006,north=Math.max(...lats)+.006,west=Math.min(...lons)-.006,east=Math.max(...lons)+.006;
+  const q=`[out:json][timeout:25];(node["highway"="construction"](${south},${west},${north},${east});way["highway"="construction"](${south},${west},${north},${east});node["hazard"](${south},${west},${north},${east});node["traffic_calming"](${south},${west},${north},${east}););out center tags;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+  if(!r.ok)throw Error('OpenStreetMap სერვისი მიუწვდომელია');const data=await r.json();
+  const hits=data.elements.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,tags:e.tags||{}})).filter(x=>x.lat!=null&&x.lon!=null).filter(x=>metersToRoute([x.lon,x.lat],c)<250);
+  hits.forEach(x=>{const title=x.tags.name||x.tags.hazard||x.tags.highway||x.tags.traffic_calming||'გზის გაფრთხილება';const m=L.circleMarker([x.lat,x.lon],{radius:8,color:'#e59b36',fillColor:'#ffc15a',fillOpacity:.9}).addTo(map).bindPopup(esc(title));hazardMarkers.push(m)});
+  $('hazardsResult').textContent=hits.length?`მარშრუტიდან 250 მეტრში მოიძებნა ${hits.length} მონიშნული ობიექტი. რუკაზე ნაჩვენებია ნარინჯისფერი ნიშნულები. მონაცემები შეიძლება არასრული იყოს.`:'ამ მარშრუტთან ახლოს მონიშნული საფრთხე ვერ მოიძებნა. ეს არ ნიშნავს, რომ გზა აუცილებლად თავისუფალია.';
+ }catch(err){$('hazardsResult').textContent='საფრთხეების ძებნა ვერ მოხერხდა: '+err.message}
+}
+async function planChargeStops(){
+ if(!lastRoute?.coordinates?.length){$('chargePlanResult').textContent='ჯერ დაგეგმე მარშრუტი.';return}
+ $('chargePlanResult').textContent='მარშრუტთან ახლოს დამტენებს ვეძებ…';
+ try{
+  const c=lastRoute.coordinates,lats=c.map(p=>p[1]),lons=c.map(p=>p[0]),south=Math.min(...lats)-.02,north=Math.max(...lats)+.02,west=Math.min(...lons)-.02,east=Math.max(...lons)+.02;
+  const q=`[out:json][timeout:25];(node["amenity"="charging_station"](${south},${west},${north},${east});way["amenity"="charging_station"](${south},${west},${north},${east}););out center tags;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});
+  if(!r.ok)throw Error('დამტენების სერვისი მიუწვდომელია');const data=await r.json();
+  const all=data.elements.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,tags:e.tags||{}})).filter(x=>x.lat!=null&&x.lon!=null).map(x=>({...x,off:metersToRoute([x.lon,x.lat],c)})).filter(x=>x.off<1800).sort((a,b)=>a.off-b.off);
+  if(!all.length){$('chargePlanResult').textContent='მარშრუტთან ახლოს რუკაზე მონიშნული დამტენი ვერ მოიძებნა.';return}
+  const maxKm=estimate().usable,near=all.filter(x=>meters([current[1],current[0]],[x.lat,x.lon])/1000<=maxKm);
+  const chosen=near.slice(0,8);chosen.forEach(x=>{const name=x.tags.name||x.tags.operator||'დამტენი სადგური';const m=L.marker([x.lat,x.lon]).addTo(map).bindPopup(esc(name));chargerMarkers.push(m)});
+  const names=chosen.slice(0,5).map(x=>`${x.tags.name||x.tags.operator||'დამტენი'} (${Math.round(x.off)} მ მარშრუტიდან)`).join(' · ');
+  $('chargePlanResult').textContent=`მარშრუტთან ახლოს ნაპოვნია ${all.length} დამტენი. შენს შეყვანილ სვლის მარაგში სავარაუდოდ ${near.length} მდებარეობს. ახლომდებარე: ${names}. ეს არ არის ავტომატური გაჩერების გარანტია — შეამოწმე კონექტორი, მუშაობა და რეალური ხელმისაწვდომობა.`;
+ }catch(err){$('chargePlanResult').textContent='დამტენების დაგეგმვა ვერ მოხერხდა: '+err.message}
+}
+async function shareRoute(){
+ if(!lastRoute||!lastDestinationCoords){setStatus('ჯერ დაგეგმე მარშრუტი.');return}
+ const origin=current,dest=lastDestinationCoords;
+ const link=`https://www.google.com/maps/dir/?api=1&origin=${origin[1]},${origin[0]}&destination=${dest[1]},${dest[0]}&travelmode=driving`;
+ const msg=`GeoDrive მარშრუტი: ${$('destination').value}\nმანძილი: ${lastRoute.distance.toFixed(1)} კმ\nGoogle Maps: ${link}`;
+ try{if(navigator.share)await navigator.share({title:'GeoDrive მარშრუტი',text:msg,url:link});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(msg);setStatus('მარშრუტის ტექსტი დაკოპირდა.')}else setStatus(msg)}catch(e){if(e.name!=='AbortError')setStatus('გაზიარება ვერ მოხერხდა: '+e.message)}
+}
+function saveOfflineData(){
+ if(!lastRoute){$('offlineResult').textContent='ჯერ დაგეგმე მარშრუტი.';return}
+ const snapshot={savedAt:new Date().toISOString(),destination:$('destination').value,coordinates:lastRoute.coordinates,distanceKm:lastRoute.distance,steps:routeSteps.map(x=>instruction(x)),battery:$('battery').value,fullRange:$('fullRange').value};
+ try{localStorage.setItem('geodrive_last_offline_route',JSON.stringify(snapshot));$('offlineResult').textContent='მარშრუტის ტექსტური მონაცემები შენახულია ამ მოწყობილობაზე. ინტერნეტის გარეშე მარშრუტის ტექსტს ნახავ, მაგრამ რუკის ფონი და ახალი ძებნა კვლავ ინტერნეტს მოითხოვს.'}catch(e){$('offlineResult').textContent='მონაცემების შენახვა ვერ მოხერხდა: '+e.message}
+}
+
+$('routeBtn').onclick=buildRoute;$('clearBtn').onclick=()=>{$('destination').value='';selectedDestination=null;$('suggestions').innerHTML='';if(routeLayer)map.removeLayer(routeLayer);routeLayer=null;lastRoute=null;routeSteps=[];$('routeAlternatives').innerHTML='';$('tripCost').textContent='მარშრუტის ღირებულება გამოჩნდება დაგეგმვის შემდეგ.';speedMarkers.forEach(m=>map.removeLayer(m));speedMarkers=[];speedWays=[];$('speedValue').textContent='—';$('speedInfo').textContent='მარშრუტის დაგეგმვის შემდეგ მოვძებნი რუკაზე მითითებულ სიჩქარის ლიმიტებს.';$('steps').innerHTML='';$('next').style.display='none';$('junctionView').style.display='none';updateRange(null);setStatus('მარშრუტი გასუფთავებულია.')};$('destination').addEventListener('keydown',e=>{if(e.key==='Enter')buildRoute()});$('routeChoice').onchange=()=>{if(lastRoute)buildRoute()};
+function savePlace(key){const q=$('destination').value.trim();if(!q){setStatus('ჯერ შეიყვანეთ მისამართი.');return}localStorage.setItem('geodrive_'+key,q);renderFavorites();setStatus('მისამართი შენახულია ამ ბრაუზერში.')}
+function goPlace(key){const q=localStorage.getItem('geodrive_'+key);if(!q){setStatus('მისამართი ჯერ არ გაქვთ შენახული.');return}$('destination').value=q;buildRoute()}
+$('homeSave').onclick=()=>savePlace('home');$('homeGo').onclick=()=>goPlace('home');$('workSave').onclick=()=>savePlace('work');$('workGo').onclick=()=>goPlace('work');
+function renderFavorites(){const f=$('favorites');f.innerHTML='';[['სახლი','home'],['სამსახური','work']].forEach(([label,key])=>{const q=localStorage.getItem('geodrive_'+key);if(!q)return;const d=document.createElement('div');d.className='station';const s=document.createElement('span');s.textContent=label+': '+q;d.appendChild(s);const b=document.createElement('button');b.className='secondary';b.textContent='მარშრუტი';b.onclick=()=>goPlace(key);d.appendChild(b);f.appendChild(d)});if(!f.children.length)f.textContent='ჯერ ადგილი არ არის შენახული.'}
+async function findChargers(){try{if(!current)await locate();const[lon,lat]=current;setStatus('დამტენებს ვეძებ 15 კმ-ის რადიუსში…');const q=`[out:json][timeout:25];(node["amenity"="charging_station"](around:15000,${lat},${lon});way["amenity"="charging_station"](around:15000,${lat},${lon}););out center tags;`;const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q)});if(!r.ok)throw Error('დამტენების სერვისი დროებით მიუწვდომელია.');const data=await r.json();chargerMarkers.forEach(m=>map.removeLayer(m));chargerMarkers=[];const list=$('chargersList');list.innerHTML='';const found=data.elements.map(e=>({lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,tags:e.tags||{}})).filter(x=>x.lat!=null&&x.lon!=null);if(!found.length){list.textContent='ამ რადიუსში რუკაზე მონიშნული დამტენი ვერ მოიძებნა.';return}found.forEach(c=>{const name=c.tags.name||c.tags.operator||'ელექტრო დამტენი';const marker=L.marker([c.lat,c.lon]).addTo(map).bindPopup('<b>'+esc(name)+'</b>');chargerMarkers.push(marker);const div=document.createElement('div');div.className='station';const b=document.createElement('b');b.textContent=name;div.appendChild(b);const meta=document.createElement('div');meta.textContent=[c.tags.operator,c.tags.socket,c.tags.capacity].filter(Boolean).join(' · ')||'დამატებითი მონაცემი მითითებული არ არის';div.appendChild(meta);const actions=document.createElement('div');actions.className='row';const go=document.createElement('button');go.className='secondary';go.textContent='რუკაზე ნახვა';go.onclick=()=>{map.setView([c.lat,c.lon],16);marker.openPopup()};const route=document.createElement('button');route.className='secondary';route.textContent='აქ მარშრუტი';route.onclick=()=>{$('destination').value=name;selectedDestination=[c.lon,c.lat];buildRoute()};actions.append(go,route);div.appendChild(actions);list.appendChild(div)});setStatus(`ნაპოვნია ${found.length} რუკაზე მონიშნული დამტენი. თავისუფალი პორტები და ფასი არ მოწმდება.`)}catch(e){setStatus(e.message)}}
+$('chargersBtn').onclick=findChargers;$('chargerQuick').onclick=findChargers;$('terrainBtn').onclick=analyzeTerrain;$('hazardsBtn').onclick=findRouteHazards;$('chargePlanBtn').onclick=planChargeStops;$('shareRouteBtn').onclick=shareRoute;$('saveOfflineBtn').onclick=saveOfflineData;
+$('layers').onclick=()=>{satelliteOn=!satelliteOn;if(satelliteOn){map.removeLayer(street);satellite.addTo(map)}else{map.removeLayer(satellite);street.addTo(map)}};
+$('full').onclick=()=>{const el=document.documentElement;if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()};
+$('kwhPrice').addEventListener('input',()=>updateRange(lastRoute?.distance));$('clearHistory').onclick=()=>{localStorage.removeItem('geodrive_history');renderHistory()};renderHistory();renderFavorites();updateRange(null);
+</script>
+</body></html>
